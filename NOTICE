@@ -1,0 +1,18 @@
+Sakha language MCP connector
+Copyright 2026 Platon Shamaev (sakhaai.org)
+
+Code: Apache License 2.0 (see LICENSE).
+
+Data in data/ is NOT under the Apache License; each file keeps the license of its source:
+
+- data/wordforms.json.gz: word forms from Sakha Wikipedia (https://sah.wikipedia.org, CC BY-SA 4.0)
+  with analyses made by Claude (Anthropic) and cross-checked by Gemini (Google) for sakhaai.org.
+  Released under CC BY-SA 4.0. Native speakers checked only a sample.
+- data/keyboard-index.json.gz: the sakhaai.org autocorrect dictionary built from Sakha Wikipedia
+  (CC BY-SA 4.0), FineWeb-2 and MADLAD-400 word lists (ODC-By 1.0) and native speaker corrections.
+  Released under CC BY-SA 4.0.
+- data/corpus-freq.json.gz: word counts only (no texts) from Sakha Wikipedia, FineWeb-2 and MADLAD-400.
+- data/nefu-examples.json.gz: Sakha-Russian sentence pairs from the parallel corpus of the
+  M. K. Ammosov North-Eastern Federal University and the Olonkho Research Institute,
+  https://huggingface.co/datasets/averoo/sakha-russian-parallel-corpora-all, CC BY 4.0.
+- data/wiki-titles.json.gz: Sakha Wikipedia article titles linked to Russian Wikipedia, CC BY-SA 4.0.

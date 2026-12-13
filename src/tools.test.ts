@@ -1,0 +1,129 @@
+import { describe, expect, it } from "vitest";
+import { fixSakhaLetters } from "./fix.js";
+import { checkWordforms, levenshtein, lookupWord } from "./words.js";
+import { RateLimiter } from "./rate-limit.js";
+import { KEYBOARD_INFO } from "./server.js";
+
+// Проверки на настоящих данных data/*.json.gz. Якутские примеры взяты из
+// страницы sakhaai.org/keyboard и частых слов Википедии; правила, где нужен
+// носитель, сюда не записаны.
+
+describe("fix_sakha_letters", () => {
+  it("restores letters like the bot", () => {
+    expect(fixSakhaLetters("Улэн хайда5ый").text).toBe("Үлэҥ хайдаҕый");
+    expect(fixSakhaLetters("Киьи оголоро").text).toBe("Киһи оҕолоро");
+  });
+
+  it("replaces look-alike characters from other alphabets", () => {
+    const r = fixSakhaLetters("үлэң");
+    expect(r.text).toBe("үлэҥ");
+    expect(r.replacements[0].reason).toBe("lookalike");
+    expect(fixSakhaLetters("оғолор").text).toBe("оҕолор");
+    expect(fixSakhaLetters("киhи").text).toBe("киһи"); // латинская h
+    expect(fixSakhaLetters("c\u0430xa").text).toBe("саха"); // латинские c, x, a
+  });
+
+  it("leaves Russian, Latin words, numbers and links alone", () => {
+    const src = "работа Öl Müller 2026 www.sakhaai.org";
+    expect(fixSakhaLetters(src).text).toBe(src);
+  });
+
+  it("keeps Sakha letters the user already typed", () => {
+    expect(fixSakhaLetters("доҕоруҥ").text).toBe("доҕоруҥ");
+    expect(fixSakhaLetters("өйүҥ").text).toBe("өйүҥ");
+  });
+
+  it("reports offsets of replacements", () => {
+    const r = fixSakhaLetters("Мин улэлиибин");
+    for (const x of r.replacements) expect("Мин улэлиибин".slice(x.offset, x.offset + x.from.length)).toBe(x.from);
+  });
+});
+
+describe("check_wordforms", () => {
+  it("separates known words, missing letters and unknown words", () => {
+    const r = checkWordforms("Оҕолор кинигэни ааҕаллар. Улэ элбэх. Сахалыы тылы үөрэтиэххэйбит.");
+    expect(r.known_words).toEqual(expect.arrayContaining(["оҕолор", "кинигэни", "ааҕаллар", "элбэх"]));
+    expect(r.letters_to_restore).toEqual([expect.objectContaining({ word: "Улэ", suggestion: "үлэ" })]);
+    const unknown = r.not_in_our_base as Array<{ word: string; suggestions: unknown[] }>;
+    expect(unknown.map((u) => u.word)).toEqual(["үөрэтиэххэйбит"]);
+    expect(unknown[0].suggestions.length).toBeGreaterThan(0);
+    expect(r.how_to_read[0]).toMatch(/NOT mean the word is wrong/);
+  });
+
+  it("marks disputed analyses as disputed, not as errors", () => {
+    const r = checkWordforms("диэн");
+    expect(r.summary.known_models_disagree).toBe(1);
+    expect(r.not_in_our_base).toEqual([]);
+  });
+
+  it("ignores Latin-only words and numbers", () => {
+    expect(checkWordforms("hello 2026").checked_unique_words).toBe(0);
+  });
+});
+
+describe("lookup_word", () => {
+  it("finds an analysed word with sources", () => {
+    const r = lookupWord("оҕо");
+    expect(r.found).toBe(true);
+    expect(r.entry?.lemma_ru).toMatch(/ребён/);
+    expect(r.other_forms_of_lemma?.length).toBeGreaterThan(3);
+    expect((r.sources as Array<{ license: string }>).every((s) => s.license)).toBe(true);
+  });
+
+  it("respells a word typed without Sakha letters", () => {
+    const r = lookupWord("огото");
+    expect(r.word).toBe("оҕото");
+    expect(r.respelled_from).toBe("огото");
+  });
+
+  it("prefers the dictionary spelling over a Wikipedia typo", () => {
+    const r = lookupWord("киьи");
+    expect(r.word).toBe("киһи");
+    expect(r.respelled_from).toBe("киьи");
+  });
+
+  it("shows only usage examples written with Sakha letters", () => {
+    for (const ex of lookupWord("киһи").usage_examples ?? []) {
+      expect(ex.sah).toMatch(/[ҕҥһөү]/);
+      expect(ex.sah).not.toMatch(/[а-я][56]|[56][а-я]/i);
+    }
+  });
+
+  it("gives usage examples with the NEFU source", () => {
+    const r = lookupWord("киһи");
+    expect(r.usage_examples?.length).toBeGreaterThan(0);
+    expect(JSON.stringify(r.sources)).toContain("CC BY 4.0");
+  });
+
+  it("answers unknown words with suggestions, not errors", () => {
+    const r = lookupWord("үөрэтиэххэйбит");
+    expect(r.found).toBe(false);
+    expect(r.suggestions?.length).toBeGreaterThan(0);
+  });
+
+  it("asks for Cyrillic input", () => {
+    expect(lookupWord("hello").found).toBe(false);
+  });
+});
+
+describe("helpers", () => {
+  it("levenshtein with a cutoff", () => {
+    expect(levenshtein("саха", "сахa", 2)).toBe(1);
+    expect(levenshtein("а", "абвгд", 2)).toBe(3);
+  });
+
+  it("rate limiter blocks after the limit and resets after the window", () => {
+    let now = 0;
+    const rl = new RateLimiter(2, 1000, () => now);
+    expect(rl.take("ip")).toBe(true);
+    expect(rl.take("ip")).toBe(true);
+    expect(rl.take("ip")).toBe(false);
+    expect(rl.take("other")).toBe(true);
+    now = 1000;
+    expect(rl.take("ip")).toBe(true);
+  });
+
+  it("keyboard info lists the five letters", () => {
+    expect(KEYBOARD_INFO.letters.map((l) => l.letter).join("")).toBe("ҕҥһөү");
+  });
+});
