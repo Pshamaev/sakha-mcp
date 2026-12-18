@@ -127,3 +127,16 @@ describe("helpers", () => {
     expect(KEYBOARD_INFO.letters.map((l) => l.letter).join("")).toBe("ҕҥһөү");
   });
 });
+
+describe("з typed for ҕ and Kazakh ң/ғ (site user, 17.12.2026)", () => {
+  it("reads з as ҕ only when the dictionary knows the ҕ form", () => {
+    expect(fixSakhaLetters("озо").text).toBe("оҕо");
+    expect(fixSakhaLetters("күөрчэзи").text).toBe("күөрчэҕи");
+    expect(fixSakhaLetters("тоңорон").text).toBe("тоҥорон");
+  });
+
+  it("keeps Russian words, loan stems and names mid-sentence", () => {
+    for (const w of ["база", "базатыгар", "озон", "показа", "сезоонугар", "магазин", "мороз"]) expect(fixSakhaLetters(w).text).toBe(w);
+    expect(fixSakhaLetters("Кини Тозо диэн").text).toBe("Кини Тозо диэн");
+  });
+});

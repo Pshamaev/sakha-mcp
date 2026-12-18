@@ -82,6 +82,37 @@ function keepTyped(typed: string, candidate: string): boolean {
   return Boolean(row && row[8] === 1 && wordWeight(typed.toLowerCase()) * 5 >= wordWeight(candidate.toLowerCase()));
 }
 
+// «з» вместо «ҕ» (17.12.2026, пример пользователя сайта: озо, күөрчэзи). Перенесено с сайта (Sakha AI, коммит 0a51cad,
+// web/lib/keyboard-core.ts). В исконных якутских словах «з» нет, поэтому «з» читаем как «ҕ» только последней попыткой:
+// слова нет в словаре как есть и словарь знает форму с «ҕ». Z_STOP: русские слова, которые совпали бы с якутскими
+// (проверка орфографии Windows ru-RU по вариантам словаря). Z_STOP_CAP: русские только с заглавной (имена, города).
+// Z_STEMS: заимствования, которые в якутском пишутся с «з» (базатыгар, сезоонугар).
+const Z_STOP = new Set(
+  ("абаза абазам аза азам азан азаны азы баз база базам базар базара базарах базары базах безе бозону бозу бузун ваза " +
+    "дозор дозору коз козон козу лигаза лозой маза мазала мазан мазаны музу озон озону озоны показа саз саза сазан сазана " +
+    "сазаны сазах своза стаза таз таза узус хаза хазан хазана хазаны хазар хазы").split(" ")
+);
+const Z_STOP_CAP = new Set(
+  "азар азара азас азата азия арзас мазай монзе нияза рамаза созон суз тамаза тараза тарзана тозо хараза".split(" ")
+);
+const Z_STEMS = ["база", "азия", "казаан", "сезоон", "дуоза"];
+
+// Слово с заглавной посреди предложения чаще имя (Тозун, Орозо): «з» в нём не трогаем.
+function startsSentence(text: string, at: number): boolean {
+  return at === 0 || /(^|[.!?…\n]["»)]*)\s*["«(]*$/.test(text.slice(Math.max(0, at - 12), at));
+}
+
+function zAsGh(map: Record<string, string>, token: string, folded: string): string | undefined {
+  if (!folded.includes("з")) return undefined;
+  const lc = token.toLowerCase();
+  if (Z_STOP.has(lc) || (Z_STOP_CAP.has(lc) && token[0] !== token[0].toLowerCase())) return undefined;
+  if (Z_STEMS.some((stem) => lc.startsWith(stem))) return undefined;
+  const g = folded.replace(/з/g, "г");
+  const hit = map[g] ?? (SAKHA_LOOK.test(token) && g.includes("е") ? map[g.replace(/е/g, "о")] : undefined);
+  // Только если правильная форма действительно с «ҕ»: иначе «з» могла стать простой «г».
+  return hit && hit.includes("ҕ") ? hit : undefined;
+}
+
 export type Replacement = { from: string; to: string; offset: number; reason: "dictionary" | "rule" | "lookalike" };
 
 export function fixSakhaLetters(input: string): { text: string; replacements: Replacement[]; truncated: boolean } {
@@ -94,7 +125,10 @@ export function fixSakhaLetters(input: string): { text: string; replacements: Re
     if (!/[А-Яа-яЁёҔҕҤҥӨөҮүҺһ]/.test(normalized)) return token;
     const folded = foldSakhaKeyboard(normalized);
     const eFold = SAKHA_LOOK.test(normalized) && folded.includes("е") ? folded.replace(/е/g, "о") : null;
-    const best = map[folded] ?? (eFold ? map[eFold] : undefined);
+    const best =
+      map[folded] ??
+      (eFold ? map[eFold] : undefined) ??
+      (startsSentence(source, offset) || normalized[0] === normalized[0].toLowerCase() ? zAsGh(map, normalized, folded) : undefined);
     const fixed = best
       ? (best === normalized.toLowerCase() || keepTyped(normalized, best) ? normalized : matchCase(normalized, best))
       : applyKeyboardRules(normalized);
