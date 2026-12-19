@@ -2,7 +2,7 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { fixSakhaLetters, MAX_FIX_CHARS } from "./fix.js";
 import { checkWordforms, lookupWord, MAX_CHECK_CHARS } from "./words.js";
-import { count } from "./metrics.js";
+import { countTool } from "./metrics.js";
 
 export const SERVER_NAME = "sakha-language";
 export const SERVER_VERSION = "0.1.0";
@@ -35,7 +35,7 @@ export function createServer(): McpServer {
       annotations: READ_ONLY
     },
     async ({ text }) => {
-      count("fix_sakha_letters");
+      countTool("fix_sakha_letters");
       const r = fixSakhaLetters(text);
       return json({ text: r.text, replacements_count: r.replacements.length, replacements: r.replacements.slice(0, 500), truncated: r.truncated });
     }
@@ -54,7 +54,7 @@ export function createServer(): McpServer {
       annotations: READ_ONLY
     },
     async ({ text }) => {
-      count("check_wordforms");
+      countTool("check_wordforms");
       return json(checkWordforms(text));
     }
   );
@@ -71,7 +71,7 @@ export function createServer(): McpServer {
       annotations: READ_ONLY
     },
     async ({ word }) => {
-      count("lookup_word");
+      countTool("lookup_word");
       return json(lookupWord(word));
     }
   );
@@ -85,7 +85,7 @@ export function createServer(): McpServer {
       annotations: READ_ONLY
     },
     async () => {
-      count("sakha_keyboard_info");
+      countTool("sakha_keyboard_info");
       return json(KEYBOARD_INFO);
     }
   );

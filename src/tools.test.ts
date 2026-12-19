@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import { fixSakhaLetters } from "./fix.js";
 import { checkWordforms, levenshtein, lookupWord } from "./words.js";
 import { RateLimiter } from "./rate-limit.js";
+import { agentFamily, clientKind, countTool, loadMetrics, requestClient, resetMetricsForTests, saveMetrics, snapshot } from "./metrics.js";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { KEYBOARD_INFO } from "./server.js";
 
 // Проверки на настоящих данных data/*.json.gz. Якутские примеры взяты из
@@ -146,5 +150,31 @@ describe("з typed for ҕ and Kazakh ң/ғ (site user, 17.12.2026)", () => {
   it("keeps Russian words, loan stems and names mid-sentence", () => {
     for (const w of ["база", "базатыгар", "озон", "показа", "сезоонугар", "магазин", "мороз"]) expect(fixSakhaLetters(w).text).toBe(w);
     expect(fixSakhaLetters("Кини Тозо диэн").text).toBe("Кини Тозо диэн");
+  });
+});
+
+describe("metrics", () => {
+  it("names clients by User-Agent without keeping it whole", () => {
+    expect(clientKind("Claude-User/1.0")).toBe("claude");
+    expect(clientKind("openai-mcp/1.0.0")).toBe("chatgpt");
+    expect(clientKind("python-httpx/0.27")).toBe("scripts");
+    expect(clientKind(undefined)).toBe("none");
+    expect(agentFamily("Claude-User/1.0 (+https://x)")).toBe("Claude-User");
+  });
+
+  it("counts tools per client and keeps counters across restarts", () => {
+    resetMetricsForTests();
+    requestClient.run("claude", () => countTool("lookup_word"));
+    countTool("lookup_word");
+    const s = snapshot();
+    expect(s.counters["lookup_word"]).toBe(2);
+    expect(s.counters["lookup_word.claude"]).toBe(1);
+    expect(s.counters["lookup_word.unknown"]).toBe(1);
+    expect(Object.values(s.days)[0]["lookup_word"]).toBe(2);
+    const file = join(mkdtempSync(join(tmpdir(), "mcp-")), "m", "metrics.json");
+    saveMetrics(file);
+    resetMetricsForTests();
+    loadMetrics(file);
+    expect(snapshot().counters["lookup_word"]).toBe(2);
   });
 });

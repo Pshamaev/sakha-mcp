@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { toNodeHandler } from "@modelcontextprotocol/node";
 import { createServer as createMcpServer, SERVER_NAME, SERVER_VERSION } from "./server.js";
-import { count, snapshot } from "./metrics.js";
+import { agentFamily, clientKind, count, requestClient, snapshot } from "./metrics.js";
 import { RateLimiter } from "./rate-limit.js";
 
 // Удалённый MCP-сервер по Streamable HTTP. SDK v2 обслуживает и спецификацию
@@ -79,7 +79,12 @@ export const server = createServer(async (req, res) => {
       return send(res, 429, { jsonrpc: "2.0", id: null, error: { code: -32000, message: "Too many requests, please retry in a minute." } }, { "retry-after": "60" });
     }
     count(`http_${req.method?.toLowerCase()}`);
-    await mcpNode(req, res);
+    const kind = clientKind(req.headers["user-agent"]);
+    if (req.method === "POST") {
+      count(`client.${kind}`);
+      count(`agent.${agentFamily(req.headers["user-agent"])}`);
+    }
+    await requestClient.run(kind, () => mcpNode(req, res));
   } catch (error) {
     count("errors_http");
     console.error("http error:", error instanceof Error ? error.message : "unknown");
