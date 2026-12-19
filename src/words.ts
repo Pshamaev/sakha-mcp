@@ -118,20 +118,21 @@ export function suggest(word: string, limit = 5): Suggestion[] {
 
 // ---------- check_wordforms ----------
 
-export type WordStatus = "known" | "known_not_sakha" | "letters" | "corpus_only" | "unknown";
+export type WordStatus = "known" | "known_not_sakha" | "letters" | "native_speaker" | "corpus_only" | "unknown";
 
 export function classifyWord(raw: string) {
-  const { forms, keyboard, freq } = getStore();
+  const { forms, keyboard, freq, native } = getStore();
   const w = raw.toLowerCase();
   const row = forms[w];
   const spelled = keyboard[foldSakhaKeyboard(w)];
   // В Википедии и корпусе есть и опечатки без якутских букв («улэ» рядом с «үлэ»):
   // известная форма уступает словарному написанию, если та встречается намного чаще.
-  if (spelled && spelled !== w && (!row || row[8] !== 1 || weight(spelled) >= 5 * weight(w))) {
+  if (spelled && spelled !== w && !native[w] && (!row || row[8] !== 1 || weight(spelled) >= 5 * weight(w))) {
     return { status: "letters" as WordStatus, suggestion: spelled };
   }
   if (row && row[8] === 1) return { status: "known" as WordStatus, row };
   if (row) return { status: "known_not_sakha" as WordStatus, row };
+  if (native[w]) return { status: "native_speaker" as WordStatus, frequency: freq[w] };
   if (freq[w]) return { status: "corpus_only" as WordStatus, frequency: freq[w] };
   return { status: "unknown" as WordStatus };
 }
@@ -151,7 +152,7 @@ export function checkWordforms(input: string) {
     else if (occurrences.size < MAX_UNIQUE_WORDS) occurrences.set(key, { count: 1, capitalizedMidSentence: cap, original: token });
   }
 
-  const summary: Record<string, number> = { known_two_models_agree: 0, known_models_disagree: 0, known_single_model: 0, known_not_sakha: 0, letters: 0, corpus_only: 0, unknown: 0 };
+  const summary: Record<string, number> = { known_two_models_agree: 0, known_models_disagree: 0, known_single_model: 0, known_not_sakha: 0, known_native_speaker: 0, letters: 0, corpus_only: 0, unknown: 0 };
   const letters: unknown[] = [];
   const unknown: unknown[] = [];
   const disputed: unknown[] = [];
@@ -170,6 +171,9 @@ export function checkWordforms(input: string) {
     } else if (c.status === "letters") {
       summary.letters++;
       letters.push({ word: info.original, count: info.count, suggestion: c.suggestion, note: "Probably typed without Sakha letters (ҕ ҥ һ ө ү). fix_sakha_letters restores them." });
+    } else if (c.status === "native_speaker") {
+      summary.known_native_speaker++;
+      known.push(word);
     } else if (c.status === "corpus_only") {
       summary.corpus_only++;
       corpusOnly.push({ word: info.original, corpus_frequency: c.frequency });
@@ -198,14 +202,14 @@ export function checkWordforms(input: string) {
       "Suggestions are nearby spellings or known forms with the same beginning; check meaning before replacing anything.",
       "Analyses were made by AI models (Claude, cross-checked by Gemini); native speakers checked only a sample. Ask a native speaker when it matters."
     ],
-    sources: [SOURCES.wordforms, SOURCES.corpus, SOURCES.keyboard]
+    sources: [SOURCES.wordforms, SOURCES.native, SOURCES.corpus, SOURCES.keyboard]
   };
 }
 
 // ---------- lookup_word ----------
 
 export function lookupWord(input: string) {
-  const { forms, keyboard, freq, nefu, titles, lemmaForms } = getStore();
+  const { forms, keyboard, freq, nefu, titles, lemmaForms, native } = getStore();
   const asTyped = (input.trim().match(WORD) ?? [""]).join("-").toLowerCase();
   if (!asTyped || !CYR.test(asTyped)) return { found: false, query: input, note: "Give one Sakha word in Cyrillic." };
   const first = asTyped.split("-")[0];
@@ -215,7 +219,7 @@ export function lookupWord(input: string) {
   // написанию («киһи»), если то встречается намного чаще.
   const spelled = keyboard[foldSakhaKeyboard(word)];
   const typedRow = forms[word];
-  if (spelled && spelled !== word && (!typedRow || typedRow[8] !== 1 || weight(spelled) >= 5 * weight(word))) {
+  if (spelled && spelled !== word && !native[word] && (!typedRow || typedRow[8] !== 1 || weight(spelled) >= 5 * weight(word))) {
     respelled = spelled;
     word = spelled;
   }
@@ -230,9 +234,10 @@ export function lookupWord(input: string) {
   const titleKey = titles[word] ? word : lemma && titles[lemma] ? lemma : undefined;
   const title = titleKey ? titles[titleKey] : undefined;
 
-  const found = Boolean(row || freq[word] || corpusExamples.length || title);
+  const found = Boolean(row || native[word] || freq[word] || corpusExamples.length || title);
   const sources: unknown[] = [];
   if (row) sources.push(SOURCES.wordforms);
+  if (native[word]) sources.push(SOURCES.native);
   if (freq[word]) sources.push(SOURCES.corpus);
   if (corpusExamples.length) sources.push(SOURCES.nefu);
   if (title) sources.push(SOURCES.titles);
@@ -246,6 +251,7 @@ export function lookupWord(input: string) {
     entry: row ? { ...analysis(word, row), wikipedia_example: row[9] || undefined } : undefined,
     lemma_entry: lemmaRow ? analysis(lemma!, lemmaRow) : undefined,
     other_forms_of_lemma: relatedForms.length ? relatedForms.map((f) => ({ form: f, form_ru: forms[f][3], reliability: RELIABILITY[forms[f][7]] })) : undefined,
+    native_speaker_confirmed: native[word] ? true : undefined,
     corpus_frequency: freq[word] ?? undefined,
     wikipedia_article_title_ru: titleKey ? { sah: titleKey, ru: title } : undefined,
     usage_examples: corpusExamples.length ? corpusExamples : undefined,

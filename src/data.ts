@@ -20,13 +20,26 @@ export type Store = {
   nefu: { pairs: Array<[string, string]>; index: Record<string, number[]> };
   titles: Record<string, string>;
   lemmaForms: Map<string, string[]>;
+  native: Record<string, { date: string; how: string }>;
 };
 
 let store: Store | null = null;
 
+// Слова, которые написал или одобрил носитель языка (data/native-words.json, правится руками).
+function loadNative(): Record<string, { date: string; how: string }> {
+  try {
+    const raw = JSON.parse(readFileSync(new URL("native-words.json", DATA_DIR), "utf8")) as { words?: Record<string, { date: string; how: string }> };
+    const out: Record<string, { date: string; how: string }> = {};
+    for (const [w, v] of Object.entries(raw.words ?? {})) out[w.toLowerCase()] = v;
+    return out;
+  } catch {
+    return {};
+  }
+}
+
 export function setStoreForTests(s: Partial<Store>): void {
   store = {
-    keyboard: {}, forms: {}, freq: {}, nefu: { pairs: [], index: {} }, titles: {}, lemmaForms: new Map(),
+    keyboard: {}, forms: {}, freq: {}, nefu: { pairs: [], index: {} }, titles: {}, lemmaForms: new Map(), native: {},
     ...s
   };
   if (!s.lemmaForms) store.lemmaForms = buildLemmaForms(store.forms);
@@ -54,7 +67,8 @@ export function getStore(): Store {
       freq: load("corpus-freq.json.gz"),
       nefu: load("nefu-examples.json.gz"),
       titles: load("wiki-titles.json.gz"),
-      lemmaForms: buildLemmaForms(forms)
+      lemmaForms: buildLemmaForms(forms),
+      native: loadNative()
     };
   }
   return store;
@@ -76,6 +90,11 @@ export const SOURCES = {
   corpus: {
     name: "Word frequencies from Sakha Wikipedia, FineWeb-2 and MADLAD-400 (counts only, no texts)",
     license: "counts derived from CC BY-SA 4.0 and ODC-By 1.0 data"
+  },
+  native: {
+    name: "Word forms confirmed by native Sakha speakers (sakhaai.org)",
+    license: "CC BY-SA 4.0",
+    note: "Spelling confirmed by a native speaker; no morphological analysis yet."
   },
   keyboard: {
     name: "sakhaai.org autocorrect dictionary (same as @sahatyla_bot and sakhaai.org/fix)",

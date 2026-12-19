@@ -50,6 +50,14 @@ describe("check_wordforms", () => {
     expect(r.how_to_read[0]).toMatch(/NOT mean the word is wrong/);
   });
 
+  it("counts words confirmed by a native speaker as known", () => {
+    const r = checkWordforms("түһэриэхпин кэпсэтиэххэ сыыһабын биэрээр");
+    expect(r.summary.known_native_speaker).toBe(4);
+    expect(r.summary.corpus_only).toBe(0);
+    expect(r.known_words).toEqual(expect.arrayContaining(["түһэриэхпин", "кэпсэтиэххэ", "сыыһабын", "биэрээр"]));
+    expect(lookupWord("сыыһабын").native_speaker_confirmed).toBe(true);
+  });
+
   it("marks disputed analyses as disputed, not as errors", () => {
     const r = checkWordforms("диэн");
     expect(r.summary.known_models_disagree).toBe(1);

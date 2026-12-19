@@ -1,0 +1,21 @@
+{
+ "about": "Word forms confirmed by native Sakha speakers (they wrote or approved them). No morphological analysis. CC BY-SA 4.0.",
+ "words": {
+  "түһэриэхпин": {
+   "date": "2026-12-18",
+   "how": "written by a native speaker in a Claude chat with this connector"
+  },
+  "кэпсэтиэххэ": {
+   "date": "2026-12-18",
+   "how": "written by a native speaker in a Claude chat with this connector"
+  },
+  "сыыһабын": {
+   "date": "2026-12-18",
+   "how": "written by a native speaker in a Claude chat with this connector"
+  },
+  "биэрээр": {
+   "date": "2026-12-18",
+   "how": "written by a native speaker in a Claude chat with this connector"
+  }
+ }
+}
