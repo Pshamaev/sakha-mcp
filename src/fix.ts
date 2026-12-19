@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { getStore, wordWeight } from "./data.js";
 
 // Восстановление якутских букв ҕ ҥ һ ө ү. Ядро перенесено из бота
@@ -29,6 +30,25 @@ function matchCase(src: string, dst: string): string {
 
 const LETTER = "А-Яа-яЁёҔҕҤҥӨөҮүҺһ";
 const SAKHA_LOOK = /(ыа|иэ|уо|үө|аа|ээ|ии|оо|уу|ыы|ҕ|ҥ|һ|ө|ү|^дь|^нь)/i;
+
+// «е» вместо «ө» без якутских примет («уерэт» -> «үөрэт», 19.12.2026), как в боте (коммит ee3a3b1) и клавиатурах.
+// Русские слова не трогаем по стоп-списку клавиатуры: строчная запись запрещает всегда, с заглавной только
+// слово, набранное с заглавной (имя).
+let ruStop: Set<string> | null = null;
+function isRussianStop(token: string): boolean {
+  ruStop ??= new Set(readFileSync(new URL("../data/russian-stop.txt", import.meta.url), "utf8").split(/\r?\n/).map((l) => l.trim()).filter(Boolean));
+  const low = token.toLowerCase().replace(/ё/g, "е");
+  if (ruStop.has(low)) return true;
+  return token[0] !== token[0].toLowerCase() && ruStop.has(low[0].toUpperCase() + low.slice(1));
+}
+
+// Без примет принимаем, только если форма из словаря с «ө» и в слове меняется ещё что-то (у -> ү, н -> ҥ):
+// одно «е» -> «ө» почти всегда русское слово или имя (Степан, ЕС).
+function eHit(hit: string | undefined, sakhaLook: boolean, folded: string): string | undefined {
+  if (!hit) return undefined;
+  if (sakhaLook) return hit;
+  return hit.includes("ө") && hit.replace(/ө/g, "е") !== folded ? hit : undefined;
+}
 
 export function applyKeyboardRules(token: string): string {
   let t = token.replace(new RegExp(`(?<=[${LETTER}])[56]|[56](?=[${LETTER}])`, "g"), "ҕ");
@@ -124,10 +144,11 @@ export function fixSakhaLetters(input: string): { text: string; replacements: Re
     const normalized = normalizeLookalikes(token);
     if (!/[А-Яа-яЁёҔҕҤҥӨөҮүҺһ]/.test(normalized)) return token;
     const folded = foldSakhaKeyboard(normalized);
-    const eFold = SAKHA_LOOK.test(normalized) && folded.includes("е") ? folded.replace(/е/g, "о") : null;
+    const sakhaLook = SAKHA_LOOK.test(normalized);
+    const eFold = folded.includes("е") && (sakhaLook || !isRussianStop(normalized)) ? folded.replace(/е/g, "о") : null;
     const best =
       map[folded] ??
-      (eFold ? map[eFold] : undefined) ??
+      (eFold ? eHit(map[eFold], sakhaLook, folded) : undefined) ??
       (startsSentence(source, offset) || normalized[0] === normalized[0].toLowerCase() ? zAsGh(map, normalized, folded) : undefined);
     const fixed = best
       ? (best === normalized.toLowerCase() || keepTyped(normalized, best) ? normalized : matchCase(normalized, best))

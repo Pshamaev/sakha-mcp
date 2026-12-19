@@ -13,6 +13,13 @@ import { KEYBOARD_INFO } from "./server.js";
 // носитель, сюда не записаны.
 
 describe("fix_sakha_letters", () => {
+  it("«е» вместо «ө» без якутских примет (19.12.2026), русское не трогает", () => {
+    expect(fixSakhaLetters("Саха тылын уерэт, саха тылын комускээ").text).toBe("Саха тылын үөрэт, саха тылын көмүскээ");
+    expect(fixSakhaLetters("уерэтэр").text).toBe("үөрэтэр");
+    const ru = "Тебе и мене, белое небо, перед сеткой, нечего бояться, весело. Степан, ЕС";
+    expect(fixSakhaLetters(ru).text).toBe(ru);
+  });
+
   it("restores letters like the bot", () => {
     expect(fixSakhaLetters("Улэн хайда5ый").text).toBe("Үлэҥ хайдаҕый");
     expect(fixSakhaLetters("Киьи оголоро").text).toBe("Киһи оҕолоро");
